@@ -1,0 +1,32 @@
+// Screenshots: weather, underwater, rider, boat wake, superhero flight, night lights. usage: node tools/fx_shots.mjs [outdir] [filter]
+import { createRequire } from 'module';
+import fs from 'fs';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const out = process.argv[2] || '/tmp/fx';
+const only = process.argv[3] || '';
+fs.mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const errs = [];
+page.on('pageerror', (e) => errs.push(e.message));
+const ev = (fn, a) => page.evaluate(fn, a);
+await page.goto('file:///home/claude/neonbay/dist/neon-bay.html?test');
+await page.waitForFunction(() => window.__game && window.__game.state === 'menu', null, { timeout: 90000 });
+await ev(() => { const G = window.__game; G.debug.newGame(); G.game.endOpening(); G.game.autoStory = 0; G.debug.prep(); G.hud.hideBig(); G.hud.clearSubtitle(); G.hud.objective(null); G.police.crime = () => {}; });
+const scene = async (name, fn, wait = 2500) => {
+  if (only && !new RegExp(only).test(name)) return;
+  await ev(fn); await page.waitForTimeout(wait); await page.screenshot({ path: `${out}/${name}.png` }); console.log('shot', name);
+};
+const wx = `(G, mode) => { G.weather.set(mode); for (let i = 0; i < 300; i++) G.weather.update(1 / 30); }`;
+await scene('a-storm', () => { const G = window.__game; G.gameMinutes = 15 * 60; G.debug.teleport(-60, -40); G.weather.set('storm'); for (let i = 0; i < 300; i++) G.weather.update(1 / 30); G.weather.flash = 0.8; G.debug.sim(0.5); });
+await scene('b-snow', () => { const G = window.__game; G.weather.set('snow'); for (let i = 0; i < 300; i++) G.weather.update(1 / 30); G.debug.sim(0.5); });
+await scene('c-fog', () => { const G = window.__game; G.weather.set('fog'); for (let i = 0; i < 300; i++) G.weather.update(1 / 30); G.debug.sim(0.5); });
+await scene('d-underwater', () => { const G = window.__game; G.weather.set('clear'); for (let i = 0; i < 300; i++) G.weather.update(1 / 30); G.powers.set('underwater', true); G.powers.teleport(140, -995); G.debug.sim(0.5); G.debug.sim(5, ['KeyC']); G.cam.pitch = 0.05; });
+await scene('e-rider', () => { const G = window.__game, P = G.player; G.debug.teleport(-200, -6); G.debug.spawn('bike_cruiser'); const v = P.vehicle; v.yaw = Math.PI / 2; G.debug.sim(1.5, ['KeyW']); G.cam.mode = 2; G.debug.sim(0.8, ['KeyW', 'KeyA']); });
+await scene('f-wake', () => { const G = window.__game, P = G.player; G.cam.mode = 0; P.exitVehicle(true); G.debug.teleport(470, 100); G.debug.spawn('speedboat'); G.debug.sim(4, ['KeyW']); G.debug.sim(0.6, ['KeyW', 'KeyD']); });
+await scene('g-hero', () => { const G = window.__game, P = G.player; P.exitVehicle(true); G.debug.teleport(-100, -100); P.setOutfit('hero'); G.powers.set('fly', true); G.debug.sim(1.5, ['Space']); G.cam.yaw = 0.3; G.debug.sim(1.2, ['KeyW']); });
+await scene('h-night', () => { const G = window.__game, P = G.player; G.powers.set('fly', false); G.debug.sim(3); G.gameMinutes = 21 * 60 + 30; G.debug.teleport(-120, -150); G.debug.spawn('luxury'); G.debug.sim(2, ['KeyW']); });
+await scene('i-sub', () => { const G = window.__game, P = G.player; P.exitVehicle(true); G.gameMinutes = 13 * 60; G.debug.teleport(600, 200); G.debug.spawn('submarine'); G.debug.sim(6, ['KeyC']); G.debug.sim(2, ['KeyW']); });
+console.log('errors:', errs.length ? errs : 'none');
+await browser.close();
